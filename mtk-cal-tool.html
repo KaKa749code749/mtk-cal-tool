@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MTK Calibration INI Power Adjustment Tool</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .container {
+    background: #ffffff;
+    border-radius: 20px;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.4);
+    width: 100%; max-width: 780px;
+    padding: 40px;
+    animation: fadeIn 0.5s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  h1 {
+    font-size: 26px; font-weight: 700;
+    background: linear-gradient(135deg, #302b63, #6c63ff);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 6px;
+  }
+  .subtitle { color: #888; font-size: 14px; margin-bottom: 30px; }
+  .step { margin-bottom: 28px; }
+  .step-label {
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 600; font-size: 15px; color: #333; margin-bottom: 10px;
+  }
+  .step-num {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: linear-gradient(135deg, #6c63ff, #302b63);
+    color: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; flex-shrink: 0;
+  }
+  .upload-area {
+    border: 2px dashed #d0d0d0; border-radius: 14px;
+    padding: 36px 24px; text-align: center; cursor: pointer;
+    transition: all 0.3s; background: #fafbfc;
+  }
+  .upload-area:hover, .upload-area.dragover {
+    border-color: #6c63ff; background: #f4f2ff;
+  }
+  .upload-area.active { border-color: #6c63ff; background: #f4f2ff; }
+  .upload-icon { font-size: 42px; margin-bottom: 10px; }
+  .upload-text { color: #555; font-size: 14px; }
+  .upload-hint { color: #aaa; font-size: 12px; margin-top: 4px; }
+  .file-info {
+    display: none; align-items: center; gap: 12px;
+    background: #eef6ee; border-radius: 10px; padding: 14px 18px; margin-top: 12px;
+  }
+  .file-info.show { display: flex; }
+  .file-info .name { font-weight: 600; color: #2e7d32; flex: 1; word-break: break-all; }
+  .file-info .remove { color: #c62828; cursor: pointer; font-size: 13px; font-weight: 600; }
+  .input-group { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .input-group input {
+    flex: 1; min-width: 120px;
+    padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 10px;
+    font-size: 16px; transition: border 0.2s; outline: none;
+  }
+  .input-group input:focus { border-color: #6c63ff; }
+  .input-group select {
+    padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 10px;
+    font-size: 15px; background: #fff; cursor: pointer; outline: none;
+  }
+  .input-group select:focus { border-color: #6c63ff; }
+  .btn {
+    padding: 14px 32px; border: none; border-radius: 10px;
+    font-size: 16px; font-weight: 600; cursor: pointer; transition: all 0.3s;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #6c63ff, #302b63);
+    color: #fff; width: 100%;
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(108,99,255,0.4); }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn-download {
+    background: linear-gradient(135deg, #43a047, #2e7d32);
+    color: #fff; width: 100%; margin-top: 6px;
+  }
+  .btn-download:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(67,160,71,0.4); }
+  /* Success toast */
+  .toast {
+    position: fixed; top: -80px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(135deg, #2e7d32, #1b5e20);
+    color: #fff; padding: 14px 28px; border-radius: 12px;
+    font-size: 15px; font-weight: 600; box-shadow: 0 8px 30px rgba(46,125,50,0.4);
+    z-index: 1000; transition: top 0.4s cubic-bezier(.68,-.55,.265,1.55);
+    white-space: nowrap; pointer-events: none;
+  }
+  .toast.show { top: 24px; }
+  /* Button pulse animation */
+  @keyframes btnPulse {
+    0% { box-shadow: 0 0 0 0 rgba(108,99,255,0.5); }
+    70% { box-shadow: 0 0 0 10px rgba(108,99,255,0); }
+    100% { box-shadow: 0 0 0 0 rgba(108,99,255,0); }
+  }
+  .btn-primary.success {
+    background: linear-gradient(135deg, #43a047, #2e7d32) !important;
+    animation: btnPulse 0.6s ease;
+  }
+  @keyframes shake {
+    0%,100%{transform:translateX(0)} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)}
+    60%{transform:translateX(-4px)} 80%{transform:translateX(4px)}
+  }
+  .btn-primary.error { animation: shake 0.5s ease; }
+  .preview {
+    margin-top: 20px; background: #1e1e2e; border-radius: 12px; padding: 18px;
+    max-height: 320px; overflow-y: auto; display: none;
+  }
+  .preview.show { display: block; }
+  .preview h3 { color: #a6adc8; font-size: 13px; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .preview-line {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 12px; padding: 3px 6px; border-radius: 4px; margin: 2px 0;
+    color: #cdd6f4; word-break: break-all; line-height: 1.6;
+  }
+  .preview-line.changed { background: rgba(108,99,255,0.2); color: #b4befe; }
+  .preview-line .old { color: #f38ba8; text-decoration: line-through; margin-right: 8px; }
+  .preview-line .new { color: #a6e3a1; font-weight: 600; }
+  .preview-line .arrow { color: #6c7086; margin: 0 6px; }
+  .stats {
+    display: none; align-items: center; gap: 10px;
+    background: #f4f2ff; border-radius: 10px; padding: 14px 18px; margin-top: 12px;
+  }
+  .stats.show { display: flex; }
+  .stats .count { font-weight: 700; color: #6c63ff; font-size: 20px; }
+  .stats .label { color: #555; font-size: 14px; }
+  .error-msg {
+    display: none; background: #fff0f0; color: #c62828;
+    border-radius: 10px; padding: 12px 18px; margin-top: 12px; font-size: 14px;
+  }
+  .error-msg.show { display: block; }
+  .note {
+    margin-top: 16px; font-size: 12px; color: #999; line-height: 1.6;
+    background: #f9fafb; border-radius: 8px; padding: 12px 16px;
+    border-left: 3px solid #6c63ff;
+  }
+  .note code { background: #eee; padding: 1px 5px; border-radius: 3px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📡 MTK Calibration INI 功率调整工具</h1>
+  <p class="subtitle">Modify Tx Compensation Power Detector Coupler Loss values</p>
+
+  <!-- Step 1: Upload -->
+  <div class="step">
+    <div class="step-label"><span class="step-num">1</span> 上传 .ini 校准文件</div>
+    <div class="upload-area" id="uploadArea">
+      <div class="upload-icon">📁</div>
+      <div class="upload-text">点击选择文件 或 拖拽 .ini 文件到此处</div>
+      <div class="upload-hint">仅支持 .ini 文本文件</div>
+    </div>
+    <input type="file" id="fileInput" accept=".ini,.txt,text/plain" style="display:none;">
+    <div class="file-info" id="fileInfo">
+      <span>📄</span><span class="name" id="fileName"></span>
+      <span class="remove" id="removeFile">移除</span>
+    </div>
+    <div class="error-msg" id="errorMsg"></div>
+  </div>
+
+  <!-- Step 2: Power adjustment -->
+  <div class="step">
+    <div class="step-label"><span class="step-num">2</span> 输入功率调整量 (dB)</div>
+    <div class="input-group">
+      <select id="direction">
+        <option value="increase">增加功率 +</option>
+        <option value="decrease">减少功率 −</option>
+      </select>
+      <input type="number" id="dbValue" placeholder="输入 dB 值" value="3" step="0.01" min="0">
+      <span style="color:#888;font-size:14px;">dB</span>
+    </div>
+    <div class="note">
+      💡 <strong>说明：</strong><br>
+      增加功率 → 值<strong>变大</strong>：<code>Tx compensation power detector coupler loss 0= -27.531250</code> → <code>-27.531250 + 3 = -24.531250</code><br>
+      减少功率 → 值<strong>变小</strong>：<code>-27.531250 - 3 = -30.531250</code>
+    </div>
+  </div>
+
+  <!-- Step 3: Process -->
+  <div class="step">
+    <div class="step-label"><span class="step-num">3</span> 生成修改后的文件</div>
+    <button class="btn btn-primary" id="processBtn" disabled>处理并预览</button>
+    <div class="stats" id="stats">
+      <span>✅ 匹配到</span><span class="count" id="matchCount">0</span><span class="label">条记录，已全部修改</span>
+    </div>
+  </div>
+
+  <!-- Preview -->
+  <div class="preview" id="preview"></div>
+
+  <!-- Step 4: Download -->
+  <button class="btn btn-download" id="downloadBtn" style="display:none;">⬇️ 下载修改后的 .ini 文件</button>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  let originalContent = '';
+  let modifiedContent = '';
+  let originalFileName = '';
+
+  const uploadArea = document.getElementById('uploadArea');
+  const fileInput = document.getElementById('fileInput');
+  const fileInfo = document.getElementById('fileInfo');
+  const fileName = document.getElementById('fileName');
+  const removeFile = document.getElementById('removeFile');
+  const errorMsg = document.getElementById('errorMsg');
+  const direction = document.getElementById('direction');
+  const dbValue = document.getElementById('dbValue');
+  const processBtn = document.getElementById('processBtn');
+  const stats = document.getElementById('stats');
+  const matchCount = document.getElementById('matchCount');
+  const preview = document.getElementById('preview');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const toast = document.getElementById('toast');
+  let toastTimer = null;
+
+  // Upload click
+  uploadArea.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+  // Drag & drop
+  uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+  uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+  uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  removeFile.addEventListener('click', resetFile);
+  direction.addEventListener('change', processFile);
+  dbValue.addEventListener('input', processFile);
+  processBtn.addEventListener('click', () => {
+    if (!originalContent) return;
+    // Trigger re-process with visual feedback
+    const deltaInput = parseFloat(dbValue.value);
+    if (isNaN(deltaInput) || deltaInput < 0) showToast('⚠️ 请输入有效的 dB 值', 'error');
+    else processFile(true);
+  });
+
+  function showToast(msg, type) {
+    if (toastTimer) clearTimeout(toastTimer);
+    toast.textContent = msg;
+    toast.className = 'toast show';
+    if (type === 'error') toast.style.background = 'linear-gradient(135deg, #c62828, #b71c1c)';
+    else toast.style.background = 'linear-gradient(135deg, #2e7d32, #1b5e20)';
+    toastTimer = setTimeout(() => { toast.classList.remove('show'); }, 2200);
+  }
+
+  function handleFile(file) {
+    errorMsg.classList.remove('show');
+    if (!file) return;
+
+    const ext = file.name.split('.').pop().toLowerCase();
+    // Accept .ini, .txt, or any text file
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      originalContent = e.target.result;
+      originalFileName = file.name;
+      // Display file info
+      fileName.textContent = file.name + ' (' + formatSize(file.size) + ')';
+      fileInfo.classList.add('show');
+      uploadArea.classList.add('active');
+      processBtn.disabled = false;
+
+      // If no coupler loss lines found, warn but still allow
+      const initialMatches = countMatches(originalContent);
+      if (initialMatches === 0) {
+        errorMsg.textContent = '⚠️ 未在文件中找到 "Tx compensation power detector coupler loss" 相关条目，请确认文件是否正确。';
+        errorMsg.classList.add('show');
+      }
+
+      processFile();
+    };
+    reader.readAsText(file);
+  }
+
+  function resetFile() {
+    originalContent = '';
+    modifiedContent = '';
+    originalFileName = '';
+    fileInput.value = '';
+    fileName.textContent = '';
+    fileInfo.classList.remove('show');
+    uploadArea.classList.remove('active');
+    errorMsg.classList.remove('show');
+    stats.classList.remove('show');
+    preview.classList.remove('show');
+    downloadBtn.style.display = 'none';
+    processBtn.disabled = true;
+  }
+
+  function countMatches(content) {
+    const regex = /Tx\s+compensation\s+power\s+detector\s+coupler\s+loss\s+\d+\s*=\s*[-+]?[\d.]+/gi;
+    return (content.match(regex) || []).length;
+  }
+
+  function processFile(withFeedback) {
+    if (!originalContent) return;
+
+    const deltaInput = parseFloat(dbValue.value);
+    if (isNaN(deltaInput) || deltaInput < 0) {
+      stats.classList.remove('show');
+      preview.classList.remove('show');
+      downloadBtn.style.display = 'none';
+      if (withFeedback) {
+        processBtn.classList.add('error');
+        setTimeout(() => processBtn.classList.remove('error'), 500);
+      }
+      return;
+    }
+
+    const isIncrease = direction.value === 'increase';
+    const delta = isIncrease ? deltaInput : -deltaInput;
+
+    // Regex to match the full line pattern and capture the numeric value
+    // Matches: Tx compensation power detector coupler loss N= VALUE
+    const regex = /(Tx\s+compensation\s+power\s+detector\s+coupler\s+loss\s+\d+\s*=\s*)([-+]?[\d.]+)/gi;
+
+    let changes = [];
+    modifiedContent = originalContent.replace(regex, (match, prefix, numStr) => {
+      const originalVal = parseFloat(numStr);
+      const newVal = originalVal + delta;
+      changes.push({ match, prefix, original: numStr, new: newVal, originalVal, newVal });
+
+      // Preserve original formatting style
+      // If original has a space after =, keep it; the prefix already captures the style
+      return prefix + formatNumber(newVal, numStr);
+    });
+
+    // Update UI
+    matchCount.textContent = changes.length;
+    stats.classList.add('show');
+
+    if (changes.length > 0) {
+      renderPreview(changes);
+      downloadBtn.style.display = 'block';
+      errorMsg.classList.remove('show');
+
+      // Visual feedback on button click
+      if (withFeedback) {
+        processBtn.classList.add('success');
+        setTimeout(() => processBtn.classList.remove('success'), 800);
+        const actionText = isIncrease ? '+' + deltaInput : '-' + deltaInput;
+        showToast('✅ 处理成功！已修改 ' + changes.length + ' 条记录（' + actionText + ' dB）', 'success');
+      }
+    } else {
+      preview.classList.remove('show');
+      downloadBtn.style.display = 'none';
+      errorMsg.textContent = '⚠️ 未在文件中找到 "Tx compensation power detector coupler loss" 相关条目，无法修改。';
+      errorMsg.classList.add('show');
+      if (withFeedback) {
+        processBtn.classList.add('error');
+        setTimeout(() => processBtn.classList.remove('error'), 500);
+      }
+    }
+  }
+
+  function formatNumber(value, originalStr) {
+    // Match precision of original value
+    const decimalMatch = originalStr.match(/\.(\d+)$/);
+    const decimals = decimalMatch ? decimalMatch[1].length : 6;
+    return value.toFixed(decimals);
+  }
+
+  function renderPreview(changes) {
+    const lines = modifiedContent.split(/\r?\n/);
+    const changeSet = new Set();
+    changes.forEach(c => changeSet.add(c.match.trim()));
+
+    let html = '<h3>📋 修改预览（变更行高亮显示）</h3>';
+
+    let displayed = 0;
+    const maxDisplay = 80;
+
+    for (let i = 0; i < lines.length && displayed < maxDisplay; i++) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      const change = changes.find(c => {
+        const newLine = c.prefix.trim() + formatNumber(c.newVal, c.original);
+        return trimmed === newLine;
+      });
+
+      if (change) {
+        const oldLine = change.prefix.trim() + formatNumber(change.originalVal, change.original);
+        html += `<div class="preview-line changed">
+          <span style="color:#6c7086;">${(i+1).toString().padStart(4)}</span>
+          <span class="old">${escapeHtml(oldLine)}</span>
+          <span class="arrow">→</span>
+          <span class="new">${escapeHtml(trimmed)}</span>
+        </div>`;
+      } else {
+        const short = line.length > 120 ? line.substring(0, 120) + '...' : line;
+        html += `<div class="preview-line"><span style="color:#6c7086;">${(i+1).toString().padStart(4)}</span> ${escapeHtml(short)}</div>`;
+      }
+      displayed++;
+    }
+
+    if (lines.length > maxDisplay) {
+      html += `<div class="preview-line" style="color:#6c7086;text-align:center;">... 还有 ${lines.length - maxDisplay} 行未显示（下载文件包含完整内容）...</div>`;
+    }
+
+    preview.innerHTML = html;
+    preview.classList.add('show');
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(1) + ' MB';
+  }
+
+  // Download
+  downloadBtn.addEventListener('click', () => {
+    if (!modifiedContent) return;
+    const blob = new Blob([modifiedContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const baseName = originalFileName.replace(/\.\w+$/, '');
+    const ext = originalFileName.split('.').pop() || 'ini';
+    const deltaInput = parseFloat(dbValue.value);
+    const suffix = direction.value === 'increase' ? `+${deltaInput}dB` : `-${deltaInput}dB`;
+    a.download = `${baseName}_${suffix}.${ext}`;
+    a.href = url;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+</script>
+</body>
+</html>
